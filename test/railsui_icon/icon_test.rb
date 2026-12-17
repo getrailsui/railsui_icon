@@ -1,42 +1,51 @@
 require "test_helper"
-require 'minitest/autorun'
-require 'railsui_icon/icon'
 
-class IconTest < Minitest::Test
-  def setup
-    RailsuiIcon.configure do |config|
-      config.default_variant = :outline
-      config.custom_icon_paths = ['/custom/icon/path']
-    end
+class IconTest < ActiveSupport::TestCase
+  setup { RailsuiIcon.configuration = nil }
+  teardown { RailsuiIcon.configuration = nil }
+
+  test "renders an existing icon without any configuration" do
+    html = RailsuiIcon::Icon.new(name: "star").render
+
+    assert_includes html, "<path"
+    refute_includes html, "Icon not found"
   end
 
-  def test_render_existing_icon
-    icon = RailsuiIcon::Icon.new(name: 'star')
-    rendered_html = icon.render
+  test "warns when a custom path cannot be found" do
+    html = RailsuiIcon::Icon.new(name: "star", custom_path: "/custom/icon/path/outline/user.svg").render
 
-    refute_nil rendered_html
-    assert_includes rendered_html, '<svg'
+    assert_includes html, "Icon not found: star"
   end
 
-  def test_render_with_custom_path
-    icon = RailsuiIcon::Icon.new(name: 'star', custom_path: '/custom/icon/path/outline/user.svg')
-    rendered_html = icon.render
+  test "applies options as attributes" do
+    html = RailsuiIcon::Icon.new(name: "star", options: {class: "custom-class", fill: "red"}).render
 
-    refute_nil rendered_html
-    assert_includes rendered_html, '<svg'
+    assert_includes html, 'class="custom-class"'
+    assert_includes html, 'fill="red"'
   end
 
-  def test_render_with_options
-    icon = RailsuiIcon::Icon.new(name: 'star', options: { class: 'custom-class', fill: 'red' })
-    rendered_html = icon.render
+  test "combines default and custom classes" do
+    RailsuiIcon.configure { |config| config.default_class = {outline: "size-6"} }
+    html = RailsuiIcon::Icon.new(name: "star", options: {class: "custom-class"}).render
 
-    assert_includes rendered_html, 'class="custom-class"'
-    assert_includes rendered_html, 'fill="red"'
+    assert_includes html, 'class="size-6 custom-class"'
   end
 
-  def test_render_with_invalid_variant_raises_error
-    assert_raises ArgumentError do
-      RailsuiIcon::Icon.new(name: 'user', variant: :invalid_variant)
-    end
+  test "disable_default_class only keeps custom classes" do
+    RailsuiIcon.configure { |config| config.default_class = "size-6" }
+    html = RailsuiIcon::Icon.new(name: "star", options: {class: "custom-class", disable_default_class: true}).render
+
+    assert_includes html, 'class="custom-class"'
+    refute_includes html, "disable-default-class"
+  end
+
+  test "escapes the name in the not found warning" do
+    html = RailsuiIcon::Icon.new(name: "<script>").render
+
+    assert_includes html, "&lt;script&gt;"
+  end
+
+  test "an invalid variant raises" do
+    assert_raises(ArgumentError) { RailsuiIcon::Icon.new(name: "user", variant: :invalid_variant) }
   end
 end
