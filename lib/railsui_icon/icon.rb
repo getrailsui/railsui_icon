@@ -4,6 +4,9 @@ module RailsuiIcon
   class Icon
     VALID_VARIANTS = %i[solid outline mini micro].freeze
 
+    # Options that configure the helper and aren't HTML attributes
+    INTERNAL_OPTIONS = %i[variant custom_path disable_default_class class].freeze
+
     attr_reader :name, :variant, :options, :custom_path
 
     def initialize(name:, variant: RailsuiIcon.configuration.default_variant, options: {}, custom_path: nil)
@@ -19,7 +22,7 @@ module RailsuiIcon
       else
         render_standard_icon
       end
-    rescue StandardError => e
+    rescue => e
       Rails.logger.error "Failed to render icon: #{e.message}"
       warning
     end
@@ -43,18 +46,14 @@ module RailsuiIcon
     def render_custom_path(custom_path)
       return warning if custom_path.blank?
 
-      # Extract file name from custom_path
-      file_name = File.basename(URI.parse(custom_path).path)
-
-      # Attempt to find the asset in subdirectories of app/assets/images
-      asset_path = find_asset_path(file_name)
+      asset_path = find_asset_path(URI.parse(custom_path.to_s).path)
 
       raise ArgumentError, "Asset path cannot be found" if asset_path.nil?
 
       # Read the SVG content
       svg_content = File.read(asset_path)
       doc = Nokogiri::HTML::DocumentFragment.parse(svg_content)
-      svg = doc.at_css('svg')
+      svg = doc.at_css("svg")
 
       return warning unless svg
 
@@ -62,30 +61,41 @@ module RailsuiIcon
       apply_default_class(svg)
 
       doc.to_html
-    rescue StandardError => e
+    rescue => e
       Rails.logger.error "Failed to render icon: #{e.message}"
       warning
     end
 
-    private
+    # Looks for the exact path first, then for a file with the same name
+    def find_asset_path(path)
+      file_name = File.basename(path)
 
-    def find_asset_path(file_name)
-      # Check in the main app/assets/images directory
-      path = Rails.root.join('app/assets/images', file_name)
-      return path.to_s if File.exist?(path)
-
-      # Check in any subdirectories within app/assets/images
-      Dir[Rails.root.join('app/assets/images/**/*', file_name)].first
+      find_in_asset_directories(path) ||
+        Dir[images_directory.join("**", file_name)].first ||
+        find_in_asset_directories(file_name)
     end
-    private
 
-    def find_asset_path(file_name)
-      # Check in the main app/assets/images directory
-      path = Rails.root.join('app/assets/images', file_name)
-      return path.to_s if File.exist?(path)
+    def find_in_asset_directories(path)
+      asset_directories.each do |directory|
+        file = path.start_with?("#{directory}/") ? path : File.join(directory, path)
+        file = File.expand_path(file)
+        return file if file.start_with?("#{directory}/") && File.file?(file)
+      end
 
-      # Check in any subdirectories within app/assets/images
-      Dir[Rails.root.join('app/assets/images/**/*', file_name)].first
+      nil
+    end
+
+    def images_directory
+      Rails.root.join("app/assets/images")
+    end
+
+    # config.assets only exists when Sprockets or Propshaft is loaded. Its paths
+    # include the assets of engines.
+    def asset_directories
+      config = Rails.application.config
+      paths = config.respond_to?(:assets) ? config.assets.paths : []
+
+      [images_directory, *paths].map(&:to_s).uniq
     end
 
     def file_path
@@ -105,16 +115,14 @@ module RailsuiIcon
     end
 
     def update_svg_options(svg)
-      options.each do |key, value|
+      options.except(*INTERNAL_OPTIONS).each do |key, value|
         svg[key.to_s.dasherize] = value
       end
     end
 
     def apply_default_class(svg)
-      return if disable_default_class?
-
-      default_classes = combine_classes_with_default_class
-      svg[:class] = default_classes if default_classes.present?
+      classes = disable_default_class? ? options[:class] : combine_classes_with_default_class
+      svg[:class] = classes if classes.present?
     end
 
     def combine_classes_with_default_class
@@ -135,19 +143,19 @@ module RailsuiIcon
     end
 
     def disable_default_class?
-      options.delete(:disable_default_class)
+      options[:disable_default_class]
     end
 
     def validate_variant(provided_variant)
       unless VALID_VARIANTS.include?(provided_variant.to_sym)
-        raise ArgumentError, "Invalid variant: #{provided_variant}. Valid variants are: #{VALID_VARIANTS.join(', ')}"
+        raise ArgumentError, "Invalid variant: #{provided_variant}. Valid variants are: #{VALID_VARIANTS.join(", ")}"
       end
 
       provided_variant.to_sym
     end
 
     def warning
-      "<svg><text>Icon not found: #{name}</text></svg>"
+      "<svg><text>Icon not found: #{ERB::Util.html_escape(name)}</text></svg>"
     end
 
     class << self

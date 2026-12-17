@@ -1,3 +1,4 @@
+require "rails"
 require "railsui_icon/version"
 require "railsui_icon/engine"
 require "railsui_icon/railtie"
@@ -7,10 +8,13 @@ require "railsui_icon/configuration"
 
 module RailsuiIcon
   class << self
-    attr_accessor :configuration
+    attr_writer :configuration
+
+    def configuration
+      @configuration ||= Configuration.new
+    end
 
     def configure
-      self.configuration ||= Configuration.new
       yield(configuration)
     end
 
