@@ -5,6 +5,9 @@ module RailsuiIcon
   class Icon
     VALID_VARIANTS = %i[solid outline mini micro].freeze
 
+    # The name becomes part of a file path, so it can't contain dots or slashes
+    VALID_NAME = /\A[a-z0-9-]+\z/
+
     # Options that configure the helper and aren't HTML attributes
     INTERNAL_OPTIONS = %i[variant custom_path disable_default_class class].freeze
 
@@ -31,6 +34,7 @@ module RailsuiIcon
     private
 
     def render_standard_icon
+      return warning unless valid_name?
       return warning unless parsed? || file_exists?
 
       doc = parse_file
@@ -97,6 +101,10 @@ module RailsuiIcon
       paths = config.respond_to?(:assets) ? config.assets.paths : []
 
       [images_directory, *paths].map(&:to_s).uniq
+    end
+
+    def valid_name?
+      VALID_NAME.match?(name.to_s)
     end
 
     def file_path
