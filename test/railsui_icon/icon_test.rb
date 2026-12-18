@@ -48,4 +48,28 @@ class IconTest < ActiveSupport::TestCase
   test "an invalid variant raises" do
     assert_raises(ArgumentError) { RailsuiIcon::Icon.new(name: "user", variant: :invalid_variant) }
   end
+
+  test "options of one render do not leak into the next" do
+    first = RailsuiIcon::Icon.new(name: "star", options: {class: "one", fill: "red"}).render
+    second = RailsuiIcon::Icon.new(name: "star", options: {class: "two"}).render
+
+    assert_includes first, 'class="one"'
+    assert_includes second, 'class="two"'
+    refute_includes second, 'class="one"'
+    refute_includes second, 'fill="red"'
+  end
+
+  test "each icon file is read once" do
+    RailsuiIcon::Icon.parsed_files.clear
+    3.times { RailsuiIcon::Icon.new(name: "star").render }
+
+    assert_equal 1, RailsuiIcon::Icon.parsed_files.size
+  end
+
+  test "unknown icons are not kept" do
+    RailsuiIcon::Icon.parsed_files.clear
+    RailsuiIcon::Icon.new(name: "no-such-icon").render
+
+    assert_equal 0, RailsuiIcon::Icon.parsed_files.size
+  end
 end

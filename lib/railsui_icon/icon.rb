@@ -1,3 +1,4 @@
+require "concurrent/map"
 require "nokogiri"
 
 module RailsuiIcon
@@ -30,10 +31,10 @@ module RailsuiIcon
     private
 
     def render_standard_icon
-      return warning unless file_exists?
+      return warning unless parsed? || file_exists?
 
       doc = parse_file
-      svg = doc.at_css "svg"
+      svg = doc.children.find { |node| node.name == "svg" } || doc.at_css("svg")
 
       return warning unless svg
 
@@ -99,15 +100,25 @@ module RailsuiIcon
     end
 
     def file_path
-      File.join(RailsuiIcon.root, "lib/railsui_icon/icons/#{variant}/#{name}.svg")
+      @file_path ||= File.join(RailsuiIcon.root, "lib/railsui_icon/icons/#{variant}/#{name}.svg")
+    end
+
+    def parsed?
+      self.class.parsed_files.key?(file_path)
     end
 
     def file_exists?
       File.exist?(file_path)
     end
 
+    # The bundled icons never change while the app runs, so each file is read and
+    # parsed once. Callers change the copy they get, never the cached original.
     def parse_file
-      Nokogiri::HTML::DocumentFragment.parse(File.read(file_path).force_encoding("UTF-8"))
+      path = file_path
+
+      self.class.parsed_files.compute_if_absent(path) do
+        Nokogiri::HTML::DocumentFragment.parse(File.read(path).force_encoding("UTF-8"))
+      end.dup
     end
 
     def update_svg_attributes(svg)
@@ -159,6 +170,10 @@ module RailsuiIcon
     end
 
     class << self
+      def parsed_files
+        @parsed_files ||= Concurrent::Map.new
+      end
+
       def render(**kwargs)
         new(**kwargs).render
       end
