@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-18
+
 ### Security
 
 - `icon` only accepts names made of lowercase letters, numbers and dashes. A name
