@@ -1,4 +1,5 @@
 require "test_helper"
+require "tmpdir"
 
 class IconTest < ActiveSupport::TestCase
   setup { RailsuiIcon.configuration = nil }
@@ -43,6 +44,27 @@ class IconTest < ActiveSupport::TestCase
     html = RailsuiIcon::Icon.new(name: "<script>").render
 
     assert_includes html, "&lt;script&gt;"
+  end
+
+  test "a name cannot reach files outside the icon folder" do
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "private.svg"), "<svg><desc>outside</desc></svg>")
+      icons = File.join(RailsuiIcon.root, "lib/railsui_icon/icons/outline")
+      name = Pathname(dir).realpath.join("private").relative_path_from(Pathname(icons).realpath).to_s
+      assert File.exist?(File.join(icons, "#{name}.svg"))
+
+      html = RailsuiIcon::Icon.new(name: name).render
+
+      refute_includes html, "outside</desc>"
+      assert_includes html, "Icon not found"
+    end
+  end
+
+  test "every bundled icon has a valid name" do
+    files = Dir[File.join(RailsuiIcon.root, "lib/railsui_icon/icons/{solid,outline,mini,micro}/*.svg")]
+
+    assert_predicate files, :any?
+    assert_empty files.map { |file| File.basename(file, ".svg") }.grep_v(RailsuiIcon::Icon::VALID_NAME)
   end
 
   test "an invalid variant raises" do
