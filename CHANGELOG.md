@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-18
+
 ### Changed
 
 - Each bundled icon is read and parsed once, so rendering it again is faster.
